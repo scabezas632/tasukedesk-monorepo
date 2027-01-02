@@ -12,6 +12,7 @@ import type { FieldInput } from './custom-field-control.js';
 import { isFileField, maxFilesOf } from './file-field.js';
 import { renderHeldFile } from './held-file.js';
 import { saveFile } from './save-file.js';
+import type { UnscannedDownload } from './unscanned-download.js';
 
 /** What the section needs of the element that shows it: the API of its connection, its copy, and an update when it changes. */
 export interface TicketFieldsHost extends ReactiveControllerHost {
@@ -60,7 +61,11 @@ export class TicketFields implements ReactiveController {
   private failures = new Map<string, MessageKey>();
   private root: ParentNode | undefined;
 
-  constructor(private readonly host: TicketFieldsHost) {
+  constructor(
+    private readonly host: TicketFieldsHost,
+    /** What asks before a file nobody could check is downloaded (ADR-0195 §2). */
+    private readonly question: Pick<UnscannedDownload, 'start'>,
+  ) {
     host.addController(this);
   }
 
@@ -237,8 +242,12 @@ export class TicketFields implements ReactiveController {
     return String(value.value);
   }
 
+  private download(ticketId: string, file: CustomFieldFile & { readonly filename: string }): void {
+    this.question.start({ name: file.filename, unscannable: file.unscannable === true }, () => void this.saveDownload(ticketId, file));
+  }
+
   /** Saves a file of a FILE field under its name, through the API; a refusal is said next to the file. */
-  private async download(ticketId: string, file: CustomFieldFile & { readonly filename: string }): Promise<void> {
+  private async saveDownload(ticketId: string, file: CustomFieldFile & { readonly filename: string }): Promise<void> {
     const api = this.host.api;
     const root = this.root;
     if (api === undefined || root === undefined) return;
@@ -284,7 +293,7 @@ export class TicketFields implements ReactiveController {
         return html`<li part="ticket-field-file">
           ${file.copying === true
             ? html`<span part="file-name">${name}</span> <span class="file-size" part="file-copying">${this.host.t('ticketFields.copying')}</span>`
-            : html`<button type="button" class="file-download" part="file-download" @click=${() => void this.download(ticket.id, { ...file, filename: name })}>${name}</button>`}
+            : html`<button type="button" class="file-download" part="file-download" @click=${() => this.download(ticket.id, { ...file, filename: name })}>${name}</button>`}
           <span class="file-size" part="file-size">${formatBytes(file.size, this.host.language)}</span>
           ${removeButton}
           ${failure === undefined ? nothing : html`<span class="field-error" part="file-error" role="alert">${this.host.t(failure)}</span>`}

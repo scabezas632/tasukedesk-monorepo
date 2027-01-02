@@ -629,6 +629,7 @@ export class TasukeLauncher extends TasukeElement {
 
   private onClosed(): void {
     this.open = false;
+    this.renderRoot.querySelector<TasukeTicketThread>('tasuke-ticket-thread')?.closeQuestion();
     this.renderRoot.querySelector<HTMLElement>('[part~="launcher-button"]')?.focus();
     void this.readCount(); // the customer may have answered what was waiting
   }

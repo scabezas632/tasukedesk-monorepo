@@ -82,6 +82,8 @@ clients are thin.
   container query about how much text fits in `em`. Pictures of every view with large text: `WIDGET_SHOTS_TEXT=150` with `E2E_SCREENSHOTS=1`.
 - i18n: Spanish default, English available; strings via keys.
 - Emits DOM events (`tasuke:ticket-created`) so hosts can react without coupling.
+- A file the antivirus could not look into (`UNSCANNABLE`, or `unscannable` in a field) is downloaded only after a question (ADR-0195): `UnscannedDownload` in the
+  widget, `UnscannableDownloadDialog` in the panel, where it is a button and never a link. A new place that downloads an attachment goes through them.
 
 ## Public pages of the API (survey, field request, certificate, status)
 - Plain HTML the API renders (`renderPublicPage`, `apps/api/src/shared/infrastructure/http/public-page.ts`), in the look of ADR-0163. They work

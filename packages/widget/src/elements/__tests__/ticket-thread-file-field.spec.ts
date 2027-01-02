@@ -74,6 +74,23 @@ describe('<tasuke-ticket-thread> FILE custom field (ADR-0143 §7, §12)', () => 
     expect(saved).toEqual([{ download: 'factura.pdf' }]);
   });
 
+  // ADR-0195 §2: a file of a field asks like one of a message.
+  it('asks before downloading a file of the field the antivirus could not check', async () => {
+    const api = stubApi({
+      [route]: respond.json(view(withFiles([file(one, 'planos.pdf', { unscannable: true })]))),
+      [`GET /v1/tickets/${ids.a}/attachments/${one}`]: new Response(new Blob(['x'], { type: 'application/pdf' }), { status: 200 }),
+    });
+    const element = await thread();
+    const downloads = () => api.calls.filter((call) => call.path.includes('/attachments/'));
+    await click(element, part(element, 'file-download'));
+    expect(part(element, 'download-question')?.hasAttribute('open')).toBe(true);
+    expect(text(part(element, 'download-question'))).toContain('planos.pdf');
+    expect(downloads()).toEqual([]);
+    await click(element, part(element, 'download-go'));
+    expect(downloads()).toHaveLength(1);
+    expect(saved).toEqual([{ download: 'planos.pdf' }]);
+  });
+
   describe('files the antivirus holds back (ADR-0194 §3)', () => {
     const held = (id: string, filename: string, state: 'CHECKING' | 'NOT_ACCEPTED') => ({ id, filename, size: 2048, contentType: 'application/pdf', state });
     const withHeld = (listed: ReturnType<typeof file>[], heldFiles: ReturnType<typeof held>[]): TicketCustomFieldValue[] => [

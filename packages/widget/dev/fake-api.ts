@@ -51,7 +51,7 @@ interface FakeUpload {
 }
 
 /** What the antivirus says: `PENDING` while it does not answer. */
-type FakeScan = 'PENDING' | 'CLEAN' | 'INFECTED';
+type FakeScan = 'PENDING' | 'CLEAN' | 'INFECTED' | 'UNSCANNABLE';
 
 /** ADR-0049 §2: one file. */
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -360,6 +360,7 @@ export class FakeApi {
       if (route === 'POST /v1/me/attachments') return send(response, 201, await this.upload(customer, request));
       if (route === 'POST /v1/tickets') return send(response, 201, this.open(caller, await readJson(request)));
       if ((match = /^GET \/v1\/tickets\/([^/]+)$/.exec(route))) return send(response, 200, this.view(customer, decodeURIComponent(match[1] ?? '')));
+      if ((match = /^GET \/v1\/tickets\/([^/]+)\/attachments\/([^/]+)$/.exec(route))) return this.download(customer, decodeURIComponent(match[1] ?? ''), match[2] ?? '', response);
       if ((match = /^POST \/v1\/tickets\/([^/]+)\/messages$/.exec(route))) {
         return send(response, 201, this.reply(customer, decodeURIComponent(match[1] ?? ''), await readJson(request)));
       }
@@ -608,6 +609,13 @@ export class FakeApi {
     const file: Attachment = { id: randomUUID(), filename: part.filename, contentType: CONTENT_TYPES[extension] ?? 'application/octet-stream', size: part.size, scanStatus: this.scanners.get(customer) ?? 'NOT_SCANNED', expiredAt: null };
     this.uploads.push({ customer, file, linked: false });
     return file;
+  }
+
+  /** ADR-0049 §4: a file of a message of the customer's request, as bytes (its size of zeros: what was uploaded is not kept); one the antivirus holds back is not found. */
+  private download(customer: string, ticketId: string, attachmentId: string, response: ServerResponse): void {
+    const file = this.own(customer, ticketId).messages.flatMap((message) => this.filesOf(message).attachments ?? []).find((candidate) => candidate.id === attachmentId);
+    if (file === undefined) throw new Problem(404, 'ATTACHMENT_NOT_FOUND');
+    response.writeHead(200, { 'content-type': 'application/octet-stream' }).end(Buffer.alloc(file.size));
   }
 
   /** ADR-0111 §2: the pending uploads a message carries, each the customer's own and not linked yet (409 otherwise), linked now. */

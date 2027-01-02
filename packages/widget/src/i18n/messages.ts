@@ -251,6 +251,13 @@ export const es = {
     checking: 'Estamos revisando este archivo',
     checkingGoOn: 'Estamos revisando este archivo. Puedes continuar.',
     notAccepted: 'No pudimos aceptar este archivo',
+    /** ADR-0195 §2: the question before a file nobody could check is downloaded. Never a word about an antivirus nor a virus. */
+    unscanned: {
+      title: '¿Descargar este archivo?',
+      text: 'No pudimos comprobar si «{name}» es seguro, por ejemplo porque tiene contraseña. Descárgalo solo si confías en quien lo envió.',
+      cancel: 'Cancelar',
+      go: 'Descargar de todos modos',
+    },
     failed: 'No se adjuntó',
     remove: 'Quitar {name}',
     removeShort: 'Quitar',
@@ -540,6 +547,12 @@ export const en: Catalog<typeof es> = {
     checking: 'We’re checking this file',
     checkingGoOn: 'We’re checking this file. You can go on.',
     notAccepted: 'We couldn’t accept this file',
+    unscanned: {
+      title: 'Download this file?',
+      text: 'We couldn’t check whether “{name}” is safe, for example because it has a password. Download it only if you trust who sent it.',
+      cancel: 'Cancel',
+      go: 'Download anyway',
+    },
     failed: 'Not attached',
     remove: 'Remove {name}',
     removeShort: 'Remove',

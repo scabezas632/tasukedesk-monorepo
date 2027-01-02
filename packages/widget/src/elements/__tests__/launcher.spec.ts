@@ -228,6 +228,28 @@ describe('<tasuke-launcher>', () => {
     expect(text(form.shadowRoot?.querySelector('[part~="sent"] h2'))).toBe('Enviamos tu consulta OBR-9');
   });
 
+  // ADR-0195 §2: a modal question left open inside a closed panel would keep the page of the host inert.
+  it('closes the question about a download with the panel', async () => {
+    const locked = { id: ids.m3, filename: 'planos.zip', contentType: 'application/zip', size: 10, scanStatus: 'UNSCANNABLE', expiredAt: null };
+    const message = { id: ids.m2, author: 'SUPPORT', body: 'Los planos', createdAt: '2026-10-13T11:02:00.000Z', attachments: [locked] };
+    stubApi({
+      'GET /v1/me/tickets': respond.json({ items: [], nextCursor: null }),
+      [`GET /v1/tickets/${ids.a}`]: respond.json(ticketView({ statusCategory: 'OPEN', messages: [message] as never })),
+    });
+    const element = await mount<TasukeLauncher>('tasuke-launcher');
+    await open(element);
+    await fire(element, 'tasuke:ticket-selected', { ticketId: ids.a });
+    await settle(element);
+    const thread = view(element) as HTMLElement;
+    thread.shadowRoot?.querySelector<HTMLButtonElement>('[part~="file-download"]')?.click();
+    await settle(element);
+    const question = thread.shadowRoot?.querySelector<HTMLDialogElement>('[part~="download-question"]');
+    expect(question?.open).toBe(true);
+    element.hide();
+    await settle(element);
+    expect(question?.open).toBe(false);
+  });
+
   // R3-stale-list-on-reopen: reopening shows the requests as they are now, without losing a request open in the panel.
   it('reads the list again when it reopens on it, and keeps a request that was open', async () => {
     const api = stubApi({

@@ -71,6 +71,38 @@ test.describe('attachments', () => {
     await expect(panel.locator('[part~="letter-customer"] [part~="file-held"]')).toHaveText(copy('attachments.notAccepted'));
   });
 
+  // ADR-0195 §2: a real modal dialog inside the one of the panel. Only a browser says who gets the Escape and the focus.
+  test('asks before it downloads a file nobody could check, by keyboard too, and leaves the panel open', async ({ host }) => {
+    await host.open();
+    await host.control('/scanner', { customer: host.customer, scan: 'UNSCANNABLE' });
+    await openForm(host);
+    const { panel } = host;
+    await panel.getByLabel(copy('newTicket.message')).fill('Adjunto la factura que no cuadra.');
+    await panel.locator('tasuke-new-ticket input[type="file"]').setInputFiles(pdf);
+    await expect(panel.locator('[part~="attachment-status"]')).toHaveText(copy('attachments.ready'));
+    await panel.getByRole('button', { name: copy('newTicket.submit') }).click();
+    await panel.getByRole('button', { name: copy('newTicket.sent.view') }).click();
+    const file = panel.locator('[part~="letter-customer"] [part~="file-download"]');
+    const question = host.page.getByRole('dialog', { name: copy('attachments.unscanned.title') });
+    const downloads: string[] = [];
+    host.page.on('download', (download) => downloads.push(download.suggestedFilename()));
+
+    await file.focus();
+    await host.page.keyboard.press('Enter');
+    await expect(question).toBeVisible();
+    await expect(question).toHaveAccessibleDescription(copy('attachments.unscanned.text', { name: 'factura.pdf' }));
+    await host.page.keyboard.press('Escape');
+    await expect(question).toBeHidden();
+    await expect(file).toBeFocused();
+    expect(downloads).toEqual([]);
+
+    await file.click();
+    const [download] = await Promise.all([host.page.waitForEvent('download'), question.getByRole('button', { name: copy('attachments.unscanned.go') }).click()]);
+    expect(download.suggestedFilename()).toBe('factura.pdf');
+    await expect(question).toBeHidden();
+    await expect(file).toBeVisible();
+  });
+
   test('refuses a file of a type off the list beside it, and removes it with a button that names it', async ({ host }) => {
     await host.open();
     await openForm(host);

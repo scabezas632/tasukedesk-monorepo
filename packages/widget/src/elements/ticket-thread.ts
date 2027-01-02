@@ -19,6 +19,7 @@ import { renderState } from './state-view.js';
 import { renderSolvedOn, renderStatus } from './status-label.js';
 import { TasukeElement } from './tasuke-element.js';
 import { TicketFields, ticketFieldsStyles } from './ticket-fields.js';
+import { UnscannedDownload, unscannedDownloadStyles } from './unscanned-download.js';
 
 /** Detail of `tasuke:reply-sent`. `followUp` is true when the request was closed and the reply opened a new one (ADR-0035). */
 export interface ReplySentDetail {
@@ -61,7 +62,8 @@ export const THREAD_REFRESH_INTERVAL_MS = 10_000;
  * Chat parts: `bubble-row`, `bubble`, `bubble-customer`, `bubble-support`, `bubble-body`, `bubble-time`, `day`, `composer`, `composer-input`, and `notice` and
  * `send` as in `case`.
  *
- * Each letter lists its files (ADR-0049 §4), downloaded through the API with the customer's token. An agent's MARKDOWN reply (ADR-0087 §8, Phase 8d) is
+ * Each letter lists its files (ADR-0049 §4), downloaded through the API with the customer's token; one the antivirus could not look into is asked about first, with the
+ * parts of `UnscannedDownload` (ADR-0195 §2). An agent's MARKDOWN reply (ADR-0087 §8, Phase 8d) is
  * drawn from the subset with Lit templates only; its inline images are loaded the same way, as object URLs let go when the request changes or the element
  * leaves the page. The files a reply shows inline are not listed again (as in the panel). In the reply view the customer attaches files (ADR-0111 §6) or a screenshot (ADR-0122), with the
  * parts of `renderAttachmentPicker`: each uploads on its own with its progress, «Enviar respuesta» waits while one uploads or a refused one is listed, and a reply
@@ -73,6 +75,7 @@ export class TasukeTicketThread extends TasukeElement {
     markdownStyles,
     attachmentStyles,
     ...ticketFieldsStyles,
+    unscannedDownloadStyles,
     css`
       :host {
         /* How far the panel header's fill reaches behind the case card, in the launcher (ADR-0107: a raised card overlapping the header). */
@@ -541,12 +544,15 @@ export class TasukeTicketThread extends TasukeElement {
   /** The files of the reply being written (ADR-0111 §6), kept with the draft. */
   private readonly files = new AttachmentDraft(this);
   /** «Datos de tu consulta» (ADR-0118 §10): the custom fields the customer may edit. */
-  private readonly fields = new TicketFields(this);
+  private readonly fields: TicketFields;
+  /** The question before a file nobody could check is downloaded (ADR-0195 §2), for the letters and the fields. */
+  private readonly question = new UnscannedDownload(this);
   /** A load of the request on its way: a quiet re-read waits for the next tick instead of asking for the same request twice. */
   private reading = false;
 
   constructor() {
     super();
+    this.fields = new TicketFields(this, this.question);
     this.state = { kind: 'idle' };
     this.draft = '';
     this.sending = false;
@@ -582,6 +588,7 @@ export class TasukeTicketThread extends TasukeElement {
     if (this.replying && this.chat) this.leaveReply(); // the chat has no reply view: its composer is always open (ADR-0107 point 16)
     if (!changed.has('ticketId')) return;
     this.leaveReply(); // another request (or none): its reply view is not this one's
+    this.question.cancel(); // nor is a question about one of its files
     if (!this.ticketId?.trim()) this.reset();
     else if (this.api !== undefined) void this.load();
   }
@@ -746,8 +753,17 @@ export class TasukeTicketThread extends TasukeElement {
     this.videos = new Map([...this.videos, [file.id, next]]);
   }
 
+  /** Closes the question about a download, if one is open: the launcher asks for it when its panel closes, since a modal dialog left open in it would keep the page inert. */
+  closeQuestion(): void {
+    this.question.cancel();
+  }
+
+  private download(ticketId: string, file: Attachment & { readonly filename: string }): void {
+    this.question.start({ name: file.filename, unscannable: file.scanStatus === 'UNSCANNABLE' }, () => void this.save(ticketId, file));
+  }
+
   /** Saves a file of the request under its name, through the API; a refusal is said next to the file. */
-  private async download(ticketId: string, file: Attachment & { readonly filename: string }): Promise<void> {
+  private async save(ticketId: string, file: Attachment & { readonly filename: string }): Promise<void> {
     const api = this.api;
     if (api === undefined) return;
     this.failures = new Map([...this.failures].filter(([id]) => id !== file.id));
@@ -839,7 +855,7 @@ export class TasukeTicketThread extends TasukeElement {
       case 'error':
         return renderState(this, { kind: 'error', textKey: state.key, ...(state.key === 'errors.TICKET_NOT_FOUND' ? {} : { retry: () => void this.load(true) }) });
       case 'ready':
-        return this.renderTicket(state.ticket);
+        return html`${this.renderTicket(state.ticket)}${this.question.render()}`;
     }
   }
 
@@ -987,7 +1003,7 @@ export class TasukeTicketThread extends TasukeElement {
       canDownload: (attachmentId) => downloadable(message, attachmentId) !== undefined,
       download: (attachmentId) => {
         const file = downloadable(message, attachmentId);
-        if (file !== undefined) void this.download(ticketId, file);
+        if (file !== undefined) this.download(ticketId, file);
       },
       failure,
       imageLabel: (alt) => this.t('thread.image', { alt }),
@@ -1031,7 +1047,7 @@ export class TasukeTicketThread extends TasukeElement {
         }
         const error = failure(file.id);
         return html`<li part="letter-file">
-          <button type="button" class="file-download" part="file-download" @click=${() => void this.download(ticketId, available)}>${available.filename}</button>
+          <button type="button" class="file-download" part="file-download" @click=${() => this.download(ticketId, available)}>${available.filename}</button>
           <span class="file-size" part="file-size">${formatBytes(file.size, this.language)}</span>
           ${error === undefined ? nothing : html`<span class="field-error" part="file-error" role="alert">${error}</span>`}
           ${PLAYABLE_TYPES.has(file.contentType) ? this.renderVideo(ticketId, available) : nothing}

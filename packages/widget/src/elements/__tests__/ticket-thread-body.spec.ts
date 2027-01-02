@@ -264,6 +264,75 @@ describe('<tasuke-ticket-thread> bodies and files', () => {
   });
 });
 
+describe('<tasuke-ticket-thread> a file the antivirus could not check (ADR-0195 §2)', () => {
+  const route = `GET /v1/tickets/${ids.a}/attachments/${files.pdf}`;
+  const locked = { ...attachment(files.pdf, 'planos.pdf', 'application/pdf', 830), scanStatus: 'UNSCANNABLE' as const };
+  const question = (element: TasukeTicketThread) => shadow(element).querySelector<HTMLDialogElement>('[part~="download-question"]');
+  const press = async (element: TasukeTicketThread, name: string): Promise<void> => {
+    shadow(element).querySelector<HTMLButtonElement>(`[part~="${name}"]`)?.click();
+    await settle(element);
+  };
+  const asked = async (messages = [support({ attachments: [locked] })], pressed = 'file-download') => {
+    const shown = await showing(messages, { [route]: bytes('application/pdf') });
+    await press(shown.element, pressed);
+    return { ...shown, downloads: () => shown.api.calls.filter((call) => call.path.includes('/attachments/')) };
+  };
+
+  it('asks first, naming the file, and downloads nothing until the customer says so', async () => {
+    const { element, downloads } = await asked();
+    expect(question(element)?.open).toBe(true);
+    expect(text(question(element))).toContain('¿Descargar este archivo?');
+    expect(text(question(element))).toContain('planos.pdf');
+    expect(downloads()).toEqual([]);
+  });
+
+  it('never speaks of an antivirus nor of a virus to the customer', async () => {
+    const { element } = await asked();
+    expect(text(question(element))).toContain('No pudimos comprobar');
+    expect(text(question(element))).not.toMatch(/virus/i);
+  });
+
+  it('saves it under its name once the customer says so, and closes the question', async () => {
+    const { element, downloads } = await asked();
+    await press(element, 'download-go');
+    expect(downloads()).toHaveLength(1);
+    expect(saved).toEqual([{ href: urls[0], download: 'planos.pdf' }]);
+    expect(question(element)?.open).toBe(false);
+  });
+
+  it('downloads nothing when the customer thinks better of it, and asks again the next time', async () => {
+    const { element, downloads } = await asked();
+    await press(element, 'download-cancel');
+    expect(question(element)?.open).toBe(false);
+    await press(element, 'file-download');
+    expect(question(element)?.open).toBe(true);
+    expect(downloads()).toEqual([]);
+  });
+
+  it('asks about a file within the text of a reply too', async () => {
+    const { element, downloads } = await asked([markdownReply(`Te dejo [los planos](attachment:${files.pdf}).`, 'plain', [locked])], 'inline-file');
+    expect(question(element)?.open).toBe(true);
+    expect(downloads()).toEqual([]);
+    await press(element, 'download-go');
+    expect(saved).toEqual([{ href: urls[0], download: 'planos.pdf' }]);
+  });
+
+  it('forgets the question when another request is opened', async () => {
+    const { element } = await asked();
+    element.ticketId = ids.b;
+    await settle(element);
+    element.ticketId = ids.a;
+    await settle(element);
+    expect(question(element)?.open).toBe(false);
+  });
+
+  it.each(['CLEAN', 'NOT_SCANNED'] as const)('asks nothing about a file %s', async (scanStatus) => {
+    const { element, downloads } = await asked([support({ attachments: [{ ...locked, scanStatus }] })]);
+    expect(question(element)?.open ?? false).toBe(false);
+    expect(downloads()).toHaveLength(1);
+  });
+});
+
 describe('<tasuke-ticket-thread> videos (ADR-0123 §5)', () => {
   const clip = '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1e05';
   const route = `GET /v1/tickets/${ids.a}/attachments/${clip}`;
