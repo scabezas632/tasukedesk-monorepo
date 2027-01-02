@@ -20,8 +20,9 @@ services:
     security_opt:
       - no-new-privileges:true
     # Not the image's start script: it keeps running when clamd dies, and Docker would never start it again. Nobody else
-    # would see freshclam die, so it is started again: without it the signatures only get older.
-    entrypoint: ["sh", "-c", "while :; do freshclam --daemon --foreground --stdout; sleep 300; done & exec clamd --foreground"]
+    # would see freshclam die, so it is started again: without it the signatures only get older. It waits for clamd, which
+    # it tells of the new signatures only once: told too early, clamd keeps the image's for ten minutes.
+    entrypoint: ["sh", "-c", "while :; do until clamdcheck.sh > /dev/null 2>&1; do sleep 2; done; freshclam --daemon --foreground --stdout; sleep 300; done & exec clamd --foreground"]
     volumes:
       # Docker fills it from the image the first time, so it scans from the start and only downloads what is new.
       - clamav-signatures:/var/lib/clamav

@@ -85,5 +85,22 @@ room=$(sed -n 's/^  tmpSizeLimit: \([0-9]*\)Gi$/\1/p' "$CHART/values.yaml")
 needed=$((${threads:-10} * (2 * $(limit MaxScanSize) + $(limit StreamMaxLength))))
 if [ "$needed" -le "$((room * 1024))" ]; then ok "the scans of the moment fit in tmpSizeLimit"; else fail "the scans of the moment take $needed MB and tmpSizeLimit is ${room}Gi"; fi
 
+# freshclam tells clamd that there are new signatures only once. Told before clamd listens, clamd keeps the ones of the image until its
+# own look at the folder, ten minutes later. Each command runs here as it is written, over stand-ins that say who came first.
+STAND_INS=$(mktemp -d)
+trap 'rm -rf "$OUT" "$STAND_INS"' EXIT
+printf '#!/bin/sh\nsleep 1; touch "$STAND_INS/listens"; exec sleep 30\n' > "$STAND_INS/clamd"
+printf '#!/bin/sh\ntest -e "$STAND_INS/listens"\n' > "$STAND_INS/clamdcheck.sh"
+printf '#!/bin/sh\nclamdcheck.sh && echo after || echo before; exec sleep 30\n' > "$STAND_INS/freshclam"
+chmod +x "$STAND_INS/clamd" "$STAND_INS/clamdcheck.sh" "$STAND_INS/freshclam"
+export STAND_INS
+command_of() { sed -n 's/^ *\(command\|entrypoint\): \["sh", "-c", "\(.*exec clamd.*\)"\]$/\2/p'; }
+of_chart=$(on --show-only templates/clamav.yaml | command_of)
+of_compose=$(command_of < "$COMPOSE/compose.clamav.yaml")
+if [ -n "$of_chart" ] && [ "$of_chart" = "$of_compose" ]; then ok "the chart and the Compose kit start it alike"; else fail "the chart starts it with '$of_chart' and the Compose kit with '$of_compose'"; fi
+# `timeout` ends the whole group, the loop of freshclam too.
+order=$(PATH="$STAND_INS:$PATH" timeout 8 sh -c "$of_chart" || true)
+if [ "$order" = after ]; then ok "freshclam starts once clamd listens"; else fail "freshclam started '$order' clamd listened"; fi
+
 [ "$failures" -eq 0 ] || { echo "$failures case(s) failed"; exit 1; }
 echo "all cases passed"

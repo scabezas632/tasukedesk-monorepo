@@ -128,8 +128,9 @@ spec:
           image: {{ include "tasuke.image" (dict "ctx" . "image" $c.image "key" "clamav") | quote }}
           imagePullPolicy: {{ $c.image.pullPolicy }}
           # Not the image's start script: it keeps running when clamd dies, and Kubernetes would see that only through liveness.
-          # Nobody else would see freshclam die, so it is started again: without it the signatures only get older.
-          command: ["sh", "-c", "while :; do freshclam --daemon --foreground --stdout; sleep 300; done & exec clamd --foreground"]
+          # Nobody else would see freshclam die, so it is started again: without it the signatures only get older. It waits for
+          # clamd, which it tells of the new signatures only once: told too early, clamd keeps the image's for ten minutes.
+          command: ["sh", "-c", "while :; do until clamdcheck.sh > /dev/null 2>&1; do sleep 2; done; freshclam --daemon --foreground --stdout; sleep 300; done & exec clamd --foreground"]
           ports:
             - name: clamd
               containerPort: 3310
