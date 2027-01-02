@@ -9,7 +9,7 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { Freeze, FreezeCounts } from '../domain/freeze.js';
-import type { FreezeRefusal } from '../domain/personal-data-request.js';
+import type { FreezeRefusal, PersonalDataRequest } from '../domain/personal-data-request.js';
 import { FrozenContactNotFoundError, InvalidPersonalDataRequestError } from '../domain/privacy.errors.js';
 import type { PersonalDataIdentityNotCheckedError, PersonalDataNotAllowedError, PersonalDataPersonNotMarkedError, PersonalDataRequestNotFoundError } from '../domain/privacy.errors.js';
 import { loadRequest } from './load-request.js';
@@ -28,11 +28,11 @@ const missingTicketsOf = (requestId: string, now: Date): ScheduleTask => ({
   type: FREEZE_MISSING_TICKETS_TASK,
   payload: {},
   runAt: new Date(now.getTime() + MISSING_TICKETS_AFTER_MS),
-  dedupeKey: `${FREEZE_MISSING_TICKETS_TASK}:${requestId}`,
+  dedupeKey: `${FREEZE_MISSING_TICKETS_TASK}:${requestId}:${now.getTime()}`, // one for each freeze: a request may freeze again
 });
 
 export interface FreezingDeps extends PersonalDataRequestWritingDeps {
-  readonly people: Pick<PersonDirectory, 'byIds' | 'frozen'>;
+  readonly people: Pick<PersonDirectory, 'byIds' | 'frozen' | 'frozenAmong'>;
   readonly personTickets: Pick<PersonTickets, 'ownedBy' | 'openedBy' | 'requestsFrom'>;
   /** The open requests: one that froze somebody has to know that they are not frozen any more. */
   readonly openRequests: Pick<PersonalDataRequestReader, 'open'>;
@@ -89,6 +89,17 @@ type AcceptRefusal = RequestRefusal | FreezeRefusal | InvalidPersonalDataRequest
 /** The ticket and the internal requests born from it: they stop or go on together. */
 const withRequests = async ({ personTickets }: FreezingDeps, ticketId: string): Promise<readonly string[]> => [ticketId, ...((await personTickets.requestsFrom([ticketId])).get(ticketId) ?? [])];
 
+/**
+ * Whether the mark of a ticket changes with what the person accepts: when whoever opened it is frozen now, and the officer knows that it is them. It asks the contact and not the
+ * request, which is not done any more when only one of its contacts was unfrozen.
+ */
+async function changesNow({ people, personTickets }: FreezingDeps, request: PersonalDataRequest, ticketId: string): Promise<boolean> {
+  const { freeze, identityCheck } = request.toSnapshot();
+  if (freeze === null || identityCheck === null) return false;
+  const frozen = await people.frozenAmong(freeze.contactIds);
+  return frozen.length > 0 && (await personTickets.ownedBy(frozen)).some(({ id }) => id === ticketId);
+}
+
 /** ADR-0191 §5: the person accepts that one of their open tickets goes on. When their data are frozen already, it goes on from now. */
 export class AcceptTicket {
   constructor(private readonly deps: FreezingDeps) {}
@@ -101,7 +112,7 @@ export class AcceptTicket {
       const theirs = await this.deps.personTickets.ownedBy(found.unwrap().contactIds);
       if (ticketId === undefined || !theirs.some(({ id, open }) => open && id === ticketId)) return Err(new InvalidPersonalDataRequestError('ticketId'));
       const accepted = request.acceptTicket(ticketId, ctx);
-      if (accepted.isOk() && request.hasChanges && found.unwrap().done !== null) await this.deps.ticketFreezer.goOn(await withRequests(this.deps, ticketId), ctx.now);
+      if (accepted.isOk() && request.hasChanges && (await changesNow(this.deps, request, ticketId))) await this.deps.ticketFreezer.goOn(await withRequests(this.deps, ticketId), ctx.now);
       return accepted;
     });
   }
@@ -115,8 +126,7 @@ export class StopAcceptingTicket {
     return changeRequest(this.deps, command, async (request, ctx) => {
       const ticketId = canonicalUuid(command.ticketId) ?? command.ticketId;
       const stopped = request.stopAccepting(ticketId, ctx);
-      const done = request.toSnapshot().freeze?.done ?? null;
-      if (stopped.isOk() && request.hasChanges && done !== null) await this.deps.ticketFreezer.freeze(await withRequests(this.deps, ticketId), ctx.now);
+      if (stopped.isOk() && request.hasChanges && (await changesNow(this.deps, request, ticketId))) await this.deps.ticketFreezer.freeze(await withRequests(this.deps, ticketId), ctx.now);
       return stopped;
     });
   }
@@ -153,14 +163,18 @@ export class FreezePerson {
 
 const PAGE = 100;
 
-/** Gives its mark to every ticket of who is frozen that has none (ADR-0191 §5). Said again, it changes nothing. */
+/** Gives its mark to every ticket of who is frozen that has none (ADR-0191 §5), and takes it back from who was unfrozen meanwhile. Said again, it changes nothing. */
 export class FreezeMissingTickets {
   constructor(private readonly deps: Pick<FreezingDeps, 'people' | 'personTickets' | 'ticketFreezer'>) {}
 
   async execute(at: Date): Promise<void> {
     const { people, personTickets, ticketFreezer } = this.deps;
     for (let page = await people.frozen({ limit: PAGE }); page.length > 0; page = page.length < PAGE ? [] : await people.frozen({ limit: PAGE, after: page.at(-1) })) {
-      await ticketFreezer.freezeMissing((await personTickets.openedBy(page.map(({ contactId }) => contactId))).map(({ id }) => id), at);
+      const contactIds = page.map(({ contactId }) => contactId);
+      await ticketFreezer.freezeMissing((await personTickets.openedBy(contactIds)).map(({ id }) => id), at);
+      const still = new Set(await people.frozenAmong(contactIds));
+      const unfrozen = contactIds.filter((id) => !still.has(id));
+      if (unfrozen.length > 0) await ticketFreezer.unfreeze((await personTickets.openedBy(unfrozen)).map(({ id }) => id));
     }
   }
 }

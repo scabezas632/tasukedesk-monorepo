@@ -21,6 +21,11 @@ export class ContactsPersonDirectory implements PersonDirectory {
     return this.known(contactIds.length === 0 ? [] : await this.contacts.findByIds(contactIds));
   }
 
+  async frozenAmong(contactIds: readonly string[]): Promise<readonly string[]> {
+    const rows = contactIds.length === 0 ? [] : await this.contacts.findByIds(contactIds);
+    return rows.filter(({ frozenAt }) => frozenAt !== undefined).map(({ id }) => id);
+  }
+
   async frozen({ limit, after }: Parameters<PersonDirectory['frozen']>[0]): Promise<readonly FrozenContact[]> {
     const rows = await this.contacts.findFrozen({ limit, ...(after === undefined ? {} : { after: { id: after.contactId, frozenAt: after.frozenAt } }) });
     const known = await this.known(rows);

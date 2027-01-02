@@ -34,4 +34,13 @@ describe('ContactsPersonDirectory', () => {
     expect(first).toEqual([{ ...ana, frozenAt: SINCE }]);
     expect(await directory.frozen({ limit: 1, after: first[0] })).toEqual([]);
   });
+
+  it('says which of them are frozen', async () => {
+    const some = new ContactsPersonDirectory(
+      { findByIds: (ids) => Promise.resolve([{ ...ROWS[0]!, frozenAt: SINCE }, ROWS[1]!].filter(({ id }) => ids.includes(id))), findByEmails: () => Promise.resolve([]), findFrozen: () => Promise.resolve([]), findByName: () => Promise.resolve([]) },
+      { namesOf: () => Promise.resolve(new Map()) },
+    );
+    expect(await some.frozenAmong(['ana', 'bob', 'nobody'])).toEqual(['ana']);
+    expect(await some.frozenAmong([])).toEqual([]);
+  });
 });

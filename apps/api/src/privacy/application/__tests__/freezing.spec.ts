@@ -65,6 +65,7 @@ describe('freezing and unfreezing (ADR-0191 §5)', () => {
   let store: InMemoryPersonalDataRequestStore;
   let freezers: FakeFreezers;
   let scheduler: InMemoryScheduler;
+  let clock: FakeClock;
   let deps: FreezingDeps;
   const opened = new Map([[ANA.contactId, [OPEN, OTHER_OPEN, SOLVED]], [EVA.contactId, [OF_EVA]]]);
 
@@ -72,6 +73,7 @@ describe('freezing and unfreezing (ADR-0191 §5)', () => {
     store = new InMemoryPersonalDataRequestStore();
     freezers = new FakeFreezers();
     scheduler = new InMemoryScheduler(new FakeIdGenerator());
+    clock = new FakeClock(NOW);
     const people = [ANA, EVA];
     const owned = (contactIds: readonly string[]) => contactIds.flatMap((id) => opened.get(id) ?? []);
     deps = {
@@ -79,10 +81,11 @@ describe('freezing and unfreezing (ADR-0191 §5)', () => {
       policy: new PrivacyPolicy(),
       tickets: { findByNumber: () => Promise.resolve(None) },
       unitOfWork: new InMemoryUnitOfWork(),
-      contexts: new DefaultDomainContextFactory(new FakeClock(NOW), new FakeIdGenerator()),
+      contexts: new DefaultDomainContextFactory(clock, new FakeIdGenerator()),
       scheduler,
       people: {
         byIds: (ids) => Promise.resolve(people.filter(({ contactId }) => ids.includes(contactId))),
+        frozenAmong: (ids) => Promise.resolve(ids.filter((id) => freezers.frozen.has(id))),
         frozen: ({ limit, after }) => {
           const rows: FrozenContact[] = people.flatMap((one) => (freezers.frozen.has(one.contactId) ? [{ ...one, frozenAt: freezers.frozen.get(one.contactId)! }] : []));
           return Promise.resolve(rows.slice(after === undefined ? 0 : rows.findIndex(({ contactId }) => contactId === after.contactId) + 1).slice(0, limit));
@@ -205,6 +208,48 @@ describe('freezing and unfreezing (ADR-0191 §5)', () => {
     expectOk(await freeze(id));
     expect(freezers.frozen.has(ANA.contactId)).toBe(true);
     expect(freezers.asked[0]).toEqual(['freeze', [OPEN.id, OTHER_OPEN.id, SOLVED.id, REQUEST.id], NOW]);
+  });
+
+  it('looks again for the tickets that were being opened after each freeze, also of the same request', async () => {
+    const id = await open('RESTRICTION', ANA.contactId);
+    expectOk(await freeze(id));
+    expectOk(await unfreeze(ANA.contactId));
+    clock.advance({ minutes: 1 });
+    expectOk(await freeze(id));
+    expect(scheduler.pending().filter(({ type }) => type === FREEZE_MISSING_TICKETS_TASK).map(({ runAt }) => runAt)).toEqual([new Date('2027-03-10T15:10:00.000Z'), new Date('2027-03-10T15:11:00.000Z')]);
+  });
+
+  it('lets go on or stops the ticket of whoever is frozen now, whatever became of the others of the request', async () => {
+    const id = await open('RESTRICTION', ANA.contactId, EVA.contactId);
+    expectOk(await freeze(id));
+    expectOk(await unfreeze(EVA.contactId));
+    freezers.asked.length = 0;
+    for (const change of [accept, stop]) expectOk(await change(id, OPEN.id)); // of Ana, who is still frozen
+    for (const change of [accept, stop]) expectOk(await change(id, OF_EVA.id)); // written down only
+    expect(freezers.asked).toEqual([['goOn', [OPEN.id, REQUEST.id], NOW], ['freeze', [OPEN.id, REQUEST.id], NOW]]);
+  });
+
+  it('changes no ticket of whoever is frozen from a request where nobody checked that it is them', async () => {
+    expectOk(await freeze(await open('RESTRICTION', ANA.contactId)));
+    const { requestId } = (await new OpenPersonalDataRequest(deps).execute({ actor: officer, kind: 'RESTRICTION', askedOn: '2027-03-08', name: 'Ana Rojas', email: 'ana@example.test' })).unwrap();
+    const request = (await store.findById(requestId)).unwrap();
+    expectOk(request.mark({ contactIds: [ANA.contactId], addresses: [] }, deps.contexts.create({ actor: officer })));
+    expectOk(await store.save(request));
+    freezers.asked.length = 0;
+    for (const change of [accept, stop]) expectOk(await change(requestId, OPEN.id));
+    expect(freezers.asked).toEqual([]);
+  });
+
+  it('leaves without a mark the tickets of who was unfrozen while it looked for them', async () => {
+    for (const { contactId } of [ANA, EVA]) expectOk(await freeze(await open('RESTRICTION', contactId)));
+    freezers.asked.length = 0;
+    const freezeMissing = freezers.freezeMissing.bind(freezers);
+    freezers.freezeMissing = async (ticketIds, at) => {
+      await freezeMissing(ticketIds, at);
+      freezers.frozen.delete(EVA.contactId); // somebody unfreezes them right then
+    };
+    await new FreezeMissingTickets(deps).execute(NOW);
+    expect(freezers.asked.slice(1)).toEqual([['unfreeze', [OF_EVA.id]]]);
   });
 
   it('gives the list a page at a time', async () => {

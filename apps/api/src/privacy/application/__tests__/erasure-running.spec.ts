@@ -104,7 +104,7 @@ describe('carrying out an erasure', () => {
     }
     deps = {
       requests: store, tickets: { findByNumber: () => Promise.resolve(None) }, policy: new PrivacyPolicy(), unitOfWork: new InMemoryUnitOfWork(), contexts: new DefaultDomainContextFactory(clock, ids), scheduler,
-      people: { byEmail: () => Promise.resolve([]), byName: () => Promise.resolve([]), byIds: () => Promise.resolve(desk.contactKnown ? [ANA] : []), frozen: () => Promise.resolve([]) },
+      people: { byEmail: () => Promise.resolve([]), byName: () => Promise.resolve([]), byIds: () => Promise.resolve(desk.contactKnown ? [ANA] : []), frozen: () => Promise.resolve([]), frozenAmong: () => Promise.resolve([]) },
       personTickets: desk, external: new ExternalCopySources(), holders, logger, officers: { officerIds: () => Promise.resolve([ADA, GRACE]) },
       register: { note: (erasure) => (registerAway ? Promise.reject(new Error('The store of files is away')) : Promise.resolve(void noted.push(erasure))) },
       notifier: { remind: () => Promise.resolve(), tellErasure: (notice) => Promise.resolve(void notices.push(notice)) },

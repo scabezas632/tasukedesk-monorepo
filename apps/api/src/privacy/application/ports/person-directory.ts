@@ -18,6 +18,8 @@ export interface PersonDirectory {
   byName(name: string, limit: number): Promise<readonly KnownContact[]>;
   /** In any order. One that does not exist, or what is not an id, is left out. */
   byIds(contactIds: readonly string[]): Promise<readonly KnownContact[]>;
+  /** Which of them have their data frozen now. */
+  frozenAmong(contactIds: readonly string[]): Promise<readonly string[]>;
   /** The ones whose data are frozen, the latest first, at most `limit`; `after` is the last one of the page before. */
   frozen(page: { readonly limit: number; readonly after?: Pick<FrozenContact, 'contactId' | 'frozenAt'> | undefined }): Promise<readonly FrozenContact[]>;
 }
