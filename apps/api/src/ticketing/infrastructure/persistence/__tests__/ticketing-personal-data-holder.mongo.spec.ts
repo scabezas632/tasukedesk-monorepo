@@ -456,15 +456,23 @@ describe('TicketingPersonalDataHolder', () => {
     expect(await db.connection.collection('attachments').countDocuments()).toBe(1);
   });
 
-  it('leaves whole the ticket that is kept, and does not look for the person in it', async () => {
-    const kept = await ticket(1, ANA);
+  it('leaves whole the ticket that is kept, does not look for the person in it, and freezes it (ADR-0191 §5)', async () => {
+    const [kept, frozen] = [await ticket(1, ANA), await ticket(2, ANA)];
     await message(kept, { type: 'CONTACT', id: ANA }, 'I am Ana');
     await file(kept, null);
-    const before = await everything();
-    const reach = target({ kept: [kept] });
+    await db.connection.collection('tickets').updateOne({ number: 'IBU-2' }, { $set: { frozenAt: new Date('2027-01-02T10:00:00.000Z') } });
+    const before = await row('tickets', kept);
+    const reach = target({ kept: [kept, frozen] });
+    expect(await holder.remaining(reach)).toBe(1); // somebody could still read it
     await holder.erase(reach);
-    expect(await everything()).toBe(before);
+    expect(await row('tickets', kept)).toEqual({ ...before, frozenAt: AT, version: (before.version as number) + 1 });
+    expect((await row('tickets', frozen)).frozenAt).toEqual(new Date('2027-01-02T10:00:00.000Z'));
+    expect(await db.connection.collection('messages').countDocuments({ 'pii.body': 'I am Ana' })).toBe(1);
+    expect(await db.connection.collection('attachments').countDocuments()).toBe(1);
     expect(await holder.remaining(reach)).toBe(0);
+    const after = await everything();
+    await holder.erase(reach); // again: nothing
+    expect(await everything()).toBe(after);
   });
 
   it('says how much is left of the person, and nothing once it is done; said again, it changes nothing', async () => {

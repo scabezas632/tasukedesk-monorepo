@@ -17,6 +17,7 @@ import type { FieldRequestLinkStore } from '../links/field-request-link.store.js
 import type { CommonReplyDoc } from './common-reply.schema.js';
 import type { FieldRequestDoc } from './mongo-field-request.log.js';
 import { whoseTimeIsOver } from './mongo-expired-tickets.js';
+import { MongoTicketFreezer } from './mongo-ticket-freezer.js';
 import { COPIES, MongoPersonTickets, TAKING_PART, isOpenTicket } from './mongo-person-tickets.js';
 import type { PersonTicketCollections } from './mongo-person-tickets.js';
 import type { TicketActivityDoc } from './ticket-activity.schema.js';
@@ -77,13 +78,16 @@ export class TicketingPersonalDataHolder implements PersonalDataHolder {
   readonly context = 'ticketing';
   private readonly tickets: MongoPersonTickets;
   private readonly history: TicketHistoryTexts;
+  private readonly freezer: MongoTicketFreezer;
 
   constructor(private readonly deps: TicketingPersonalDataDeps) {
     this.tickets = new MongoPersonTickets(deps);
     this.history = new TicketHistoryTexts(deps.activity, deps.events);
+    this.freezer = new MongoTicketFreezer(deps.tickets);
   }
 
   async erase(target: ErasureTarget): Promise<void> {
+    await this.freezer.freeze(target.kept, target.at); // ADR-0191 §5: what stays is only for the officer
     for (const ticketId of target.erased) {
       if (await this.emptyTicket(toBinary(ticketId), target)) await this.deleteFiles({ ticketId: toBinary(ticketId) });
     }
@@ -95,7 +99,8 @@ export class TicketingPersonalDataHolder implements PersonalDataHolder {
     const { tickets, messages, attachments, commonReplies } = this.deps;
     const ids = { $in: erased.map(toBinary) };
     const texted = { $in: chosen.map(toBinary) };
-    const [opened, whole, texts, replies, files, pending, named, subjects, history, elsewhere] = await Promise.all([
+    const [readable, opened, whole, texts, replies, files, pending, named, subjects, history, elsewhere] = await Promise.all([
+      tickets.driver.countDocuments({ _id: { $in: kept.map(toBinary) }, frozenAt: null, erasedAt: null }),
       tickets.driver.countDocuments({ contactId: { $in: contactIds.map(toBinary) }, _id: { $nin: kept.map(toBinary) } }),
       tickets.driver.countDocuments({ _id: ids, erasedAt: null, contactId: { $nin: contactIds.map(toBinary) } }), // a copy of theirs with another contact
       messages.driver.countDocuments({ ticketId: ids, ...SAYING_SOMETHING }),
@@ -107,7 +112,7 @@ export class TicketingPersonalDataHolder implements PersonalDataHolder {
       this.history.saying(erased.map(toBinary)),
       this.tickets.takenPartIn({ contactIds, addresses }, [...kept, ...erased]),
     ]);
-    return opened + whole + texts + replies + files + pending + named + subjects + history + elsewhere.length;
+    return readable + opened + whole + texts + replies + files + pending + named + subjects + history + elsewhere.length;
   }
 
   /** `false` when it is not there, its period is not over any more or somebody has it open again: then nothing of it is touched, and `remaining` counts it. One that a backup brought back open is nobody's: it is closed. */

@@ -29,6 +29,10 @@ const REPEATS = [TicketOriginKind.FOLLOW_UP, TicketOriginKind.SPLIT, TicketOrigi
 export const COPIES = ['pii.copyAdd', 'pii.copyRemove', 'pii.deliveredCc'] as const;
 export const TAKING_PART = ['pii.participants', 'pii.awaitingFirstReply'] as const;
 
+/** What `isOpenTicket` says, as a filter. */
+export const OPEN_TICKET = {
+  $or: [{ state: TicketStateType.PENDING_TRIAGE }, { state: TicketStateType.PRODUCT, statusCategory: { $nin: [StatusCategory.SOLVED, StatusCategory.CLOSED] } }],
+};
 /** Somebody still has to attend it: not solved, closed nor discarded. */
 export const isOpenTicket = ({ state, statusCategory }: Pick<TicketDoc, 'state' | 'statusCategory'>): boolean => state === TicketStateType.PENDING_TRIAGE || (state === TicketStateType.PRODUCT && !DONE.has(statusCategory));
 const stillSays = ({ erasedAt }: Pick<TicketDoc, 'erasedAt'>): boolean => !(erasedAt instanceof Date);
