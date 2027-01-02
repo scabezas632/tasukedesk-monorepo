@@ -2,7 +2,8 @@
 # ADR-0193 §6: what the chart renders for the optional antivirus that kubeconform cannot check. Nothing of it exists by
 # default; with clamav.enabled the API and its doctor are told where it listens, and they are the only ones its
 # NetworkPolicy lets in; api.env cannot say otherwise; and its settings are the ones of the Compose kit, AlertEncrypted
-# and AlertExceedsMax among them (without them ClamAV calls clean a file it could not open).
+# and AlertExceedsMax among them (without them ClamAV calls clean a file it could not open). And a new version of the
+# chart does not replace its pod.
 # Run from the repository root: sh deploy/helm/tasuke-desk/ci/clamav-check.sh
 set -eu
 
@@ -101,6 +102,19 @@ if [ -n "$of_chart" ] && [ "$of_chart" = "$of_compose" ]; then ok "the chart and
 # `timeout` ends the whole group, the loop of freshclam too.
 order=$(PATH="$STAND_INS:$PATH" timeout 8 sh -c "$of_chart" || true)
 if [ "$order" = after ]; then ok "freshclam starts once clamd listens"; else fail "freshclam started '$order' clamd listened"; fi
+
+# While its pod is replaced nobody can upload a file, so only a change of its own may replace it, never the number of a version.
+NEXT=$(mktemp -d)
+trap 'rm -rf "$OUT" "$STAND_INS" "$NEXT"' EXIT
+cp -R "$CHART/." "$NEXT"
+sed 's/^version: .*/version: 99.0.0/; s/^appVersion: .*/appVersion: "99.0.0"/' "$CHART/Chart.yaml" > "$NEXT/Chart.yaml"
+deployment_of() { (CHART=$1 && on --show-only templates/clamav.yaml) | awk 'BEGIN { RS = "---" } /kind: Deployment/'; }
+pod_of() { deployment_of "$1" | sed -n '/^  template:$/,$p'; }
+pod=$(pod_of "$CHART")
+if deployment_of "$NEXT" | grep -q 'app.kubernetes.io/version: "99.0.0"'; then ok "its Deployment says the version"; else fail "its Deployment does not say the version"; fi
+if [ -n "$pod" ] && [ "$pod" = "$(pod_of "$NEXT")" ]; then ok "a new version keeps its pod"; else fail "a new version replaces its pod"; fi
+echo '# changed' >> "$NEXT/files/clamd.conf"
+if [ "$pod" != "$(pod_of "$NEXT")" ]; then ok "a change of its settings starts a new pod"; else fail "a change of its settings keeps the old pod"; fi
 
 [ "$failures" -eq 0 ] || { echo "$failures case(s) failed"; exit 1; }
 echo "all cases passed"

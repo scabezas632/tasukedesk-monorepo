@@ -73,9 +73,10 @@ spec:
       {{- include "tasuke.selectorLabels" (dict "ctx" . "component" "clamav") | nindent 6 }}
   template:
     metadata:
+      # Without the version that tasuke.labels carries: a new number would replace the pod, and nobody can upload a file
+      # until the next one answers.
       labels:
-        {{- include "tasuke.labels" . | nindent 8 }}
-        app.kubernetes.io/component: clamav
+        {{- include "tasuke.selectorLabels" (dict "ctx" . "component" "clamav") | nindent 8 }}
       annotations:
         # A change of its settings starts a new pod: clamd reads them only then.
         checksum/config: {{ (.Files.Glob "files/*.conf").AsConfig | sha256sum }}
