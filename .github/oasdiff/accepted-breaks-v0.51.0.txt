@@ -30,3 +30,8 @@ POST /v1/me/attachments added the new `UNSCANNABLE` enum value to the `scanStatu
 POST /v1/products/{productId}/reply-settings/signature-attachments added the new `UNSCANNABLE` enum value to the `scanStatus` response property for the response status `201`
 POST /v1/tickets/{id}/attachments added the new `UNSCANNABLE` enum value to the `scanStatus` response property for the response status `201`
 POST /v1/tickets/{id}/replies/{messageId}/cancel added the new `UNSCANNABLE` enum value to the `attachments/items/scanStatus` response property for the response status `200`
+#
+# ADR-0191 section 5: a ticket whose data are frozen takes no change, so opening an escalation with it among the related ones
+# passes over it and says why. Only an agent reads an escalation; the customer API does not change.
+# Accepted by the product owner on 2027-01-01.
+GET /v1/escalations/{id} added the new `FROZEN` enum value to the `relatedLinkSkips/items/reason` response property for the response status `200`
